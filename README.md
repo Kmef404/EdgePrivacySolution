@@ -108,6 +108,44 @@ python fix_edge_privacy.py --close-edge --backup-dir D:\edge-backup
 
 即可恢复清理前的 Cookie 状态。
 
+## 交给 AI 助手的话术
+
+把下面这段直接发给能操作本机的工作版豆包 / AI 助手，让它按本仓库流程执行。
+
+### 一句话版
+
+```
+我是 Windows，Edge 新标签页总反复弹出"微软重视您的隐私"横幅，点接受关掉后过一会儿或重开又弹，其他网站登录正常。仓库 https://github.com/Kmef404/EdgePrivacySolution ，请按 README 排查：先查残留 Edge 网络服务进程，备份后清掉三条残缺同意 Cookie，确认记录落盘；进程杀不掉就提示我重启电脑。
+```
+
+### 完整版
+
+```
+背景：Windows 10/11，Microsoft Edge。
+现象：新标签页反复弹出"微软重视您的隐私"（OneTrust）横幅，点"我接受/全部拒绝"当下关闭，
+过一会儿或重新打开又弹；其他网站登录态正常，只有这个横幅反复。
+
+参考仓库：https://github.com/Kmef404/EdgePrivacySolution ，先克隆或下载 ZIP，通读 README。
+
+请按顺序处理：
+1. 确认是否同一类问题：其他网站 Cookie/登录正常，仅新标签页横幅反复；
+2. 列出所有 msedge 进程及启动时间、类型，重点找跨天残留的 NetworkService / StorageService；
+3. 完全退出 Edge 后先备份 Cookies，再删除 OptanonAlertBoxClosed、OptanonConsent、eupubconsent-v2 三条；
+4. 重开 Edge，横幅弹出时点一次接受；退出后读磁盘确认三条已写入库；
+5. 残留进程结束不掉时，提示我重启电脑；
+6. 最后重开 Edge、新开标签验证横幅不再出现。
+
+约束：只删上面三条 Cookie，别动其他网站 Cookie、收藏夹和密码；清理前先备份；不要解密或伪造 Cookie；
+不能只凭当下弹窗消失判定成功，必须看磁盘落盘和重启后是否复现。
+```
+
+### 前提条件
+
+- 本机 Windows + Edge；
+- 有 Python 3.8+（脚本只用标准库，无第三方依赖）；没有就让助手改走 README 手动步骤；
+- 本机能够访问 GitHub，用于克隆或下载 ZIP；
+- 执行 `--close-edge` 前先保存标签页。
+
 ## 风险提示
 
 `--close-edge` 会强制结束所有 Edge 进程，未保存的标签页状态可能丢失，运行前请先保存。
