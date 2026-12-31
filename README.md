@@ -28,7 +28,7 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `fix_edge_privacy.py` | 主脚本：枚举残留进程、备份并清理残缺同意 Cookie |
+| `fix_edge_privacy.py` | 主脚本：分类枚举残留进程、备份并清理残缺同意 Cookie、检测无法结束的悬挂进程 |
 | `run.bat` | 双击运行，自动结束 Edge 后执行清理 |
 | `backups/` | 清理前自动备份 Cookies（不纳入版本库） |
 
@@ -41,16 +41,30 @@
    python fix_edge_privacy.py --close-edge
    ```
 
-3. 脚本会列出当前 Edge 进程、备份 Cookie、删除三条残缺同意记录；
-4. 重新打开 Edge，横幅弹出时点一次「我接受」；
+3. 脚本会分类列出当前 Edge 进程、备份 Cookie、删除三条残缺同意记录；
+4. 看脚本末尾提示：
+   - **无 WARNING**：直接重开 Edge，横幅弹出时点一次「我接受」；
+   - **有 WARNING**（存在无法结束的网络服务残留进程）：先重启电脑，再进行下一步；
 5. 关闭再重开，验证横幅是否还出现。
+
+## 提示重启后怎么做
+
+脚本末尾出现 WARNING、提示存在无法结束的残留网络服务进程时：
+
+1. 保存好其他程序里未保存的内容；
+2. 重启电脑，让系统释放挂死的进程和旧句柄；
+3. 重启后**不需要再跑一次脚本**，直接打开 Edge；
+4. 横幅弹出时点一次「我接受」；
+5. 新开一个标签页验证横幅不再出现。
+
+重启后若仍弹一次，属于清理后首次重新接受，点接受即可；新的同意记录会正常落盘。
 
 ## 脚本参数
 
 | 参数 | 说明 |
 | --- | --- |
 | `--close-edge` | 清理前结束所有 `msedge` 进程 |
-| `--dry-run` | 只预览匹配的 Cookie，不删除 |
+| `--dry-run` | 只预览匹配的 Cookie 和进程，不删除 |
 | `--backup-dir <路径>` | 自定义备份目录 |
 
 示例：
@@ -60,6 +74,12 @@ python fix_edge_privacy.py --dry-run
 python fix_edge_privacy.py --close-edge
 python fix_edge_privacy.py --close-edge --backup-dir D:\edge-backup
 ```
+
+## 进程分类与悬挂判定
+
+脚本会按命令行把进程标成 `Main`、`NetworkService`、`StorageService`、`GPU`、`Renderer`、`Crashpad`、`Background`。
+
+使用 `--close-edge` 结束进程后，脚本会重新枚举：结束前已存在、结束后仍存活的 PID 记为孤儿进程（`ORPHAN`）。其中类型为 `NetworkService` 或 `StorageService` 的孤儿进程，判定为悬挂残留，脚本会在末尾给出 WARNING 并要求重启。普通进程被后台常驻自动重新拉起的新 PID 不计为孤儿。
 
 ## 手动排查步骤（从轻到重）
 
@@ -75,7 +95,8 @@ python fix_edge_privacy.py --close-edge --backup-dir D:\edge-backup
 - 清理前自动把 `Cookies` 备份到 `backups/`，可回滚；
 - Edge 运行时 Cookie 文件被锁，脚本会报 `locked`，需先退出 Edge，或加 `--close-edge`；
 - 脚本不做 Cookie 解密或伪造（Edge v20 / App-Bound 加密受系统服务绑定），只做记录删除；
-- 接受后记录仍不落盘，通常是旧进程悬挂，重启电脑即可释放。
+- 接受后记录仍不落盘，通常是旧进程悬挂，重启电脑即可释放；
+- 脚本无法强制结束挂死的悬挂进程，这一步必须由重启完成。
 
 ## 回滚方法
 

@@ -6,9 +6,11 @@ import shutil
 import sqlite3
 import subprocess
 import time
+from datetime import datetime
 
 CONSENT_NAMES = ("OptanonAlertBoxClosed", "OptanonConsent", "eupubconsent-v2")
 USER_DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Edge", "User Data")
+NET_TYPES = ("NetworkService", "StorageService")
 
 
 def list_edge_processes():
@@ -29,6 +31,44 @@ def list_edge_processes():
     if isinstance(data, dict):
         data = [data]
     return data
+
+
+def classify(cmd):
+    if "network.mojom.NetworkService" in cmd:
+        return "NetworkService"
+    if "storage.mojom.StorageService" in cmd:
+        return "StorageService"
+    if "gpu-process" in cmd:
+        return "GPU"
+    if "renderer" in cmd:
+        return "Renderer"
+    if "crashpad-handler" in cmd:
+        return "Crashpad"
+    if "--no-startup-window" in cmd:
+        return "Background"
+    return "Main"
+
+
+def parse_started(value):
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+def age_label(started):
+    if started is None:
+        return "?"
+    age = (datetime.now() - started).total_seconds()
+    if age < 0:
+        return "?"
+    if age < 60:
+        return f"{int(age)}s"
+    if age < 3600:
+        return f"{int(age // 60)}m"
+    return f"{int(age // 3600)}h"
 
 
 def profile_dirs():
@@ -81,6 +121,10 @@ def clean_profile(profile, dry_run, backup_root, stamp):
         return {"profile": base, "status": "locked", "error": str(e)}
 
 
+def describe(proc):
+    return classify(proc.get("CommandLine") or "")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Clean Edge MSN privacy consent cookies.")
     ap.add_argument("--close-edge", action="store_true", help="Terminate all msedge processes before cleaning.")
@@ -92,14 +136,21 @@ def main():
     print(f"Edge processes running: {len(procs)}")
     for p in procs:
         cmd = (p.get("CommandLine") or "")[:120]
-        print(f"  PID {p.get('ProcessId')}  {p.get('CreationDate')}  {cmd}")
+        kind = describe(p)
+        age = age_label(parse_started(p.get("CreationDate")))
+        print(f"  PID {p.get('ProcessId')}  {p.get('CreationDate')}  age {age}  [{kind}]  {cmd}")
 
+    orphans = []
     if args.close_edge and procs:
         print("Terminating msedge processes...")
         subprocess.run(["taskkill", "/F", "/IM", "msedge.exe"], capture_output=True)
         time.sleep(3)
-        procs = list_edge_processes()
-        print(f"Remaining Edge processes: {len(procs)}")
+        after = list_edge_processes()
+        before_pids = {str(p.get("ProcessId")) for p in procs}
+        orphans = [p for p in after if str(p.get("ProcessId")) in before_pids]
+        print(f"Remaining Edge processes: {len(after)}")
+        for p in orphans:
+            print(f"  ORPHAN PID {p.get('ProcessId')}  [{describe(p)}]  {((p.get('CommandLine') or '')[:120])}")
 
     if procs and not args.close_edge:
         print("Edge is running. Cookies may be locked. Close Edge first, or rerun with --close-edge.")
@@ -116,7 +167,16 @@ def main():
         print(json.dumps(res, ensure_ascii=False))
         if isinstance(res.get("deleted"), int):
             total += res["deleted"]
+
+    net_orphans = [p for p in orphans if describe(p) in NET_TYPES]
     print(f"Done. Consent cookies removed: {total}")
+    if net_orphans:
+        print("WARNING: 无法结束的网络服务残留进程仍在运行:")
+        for p in net_orphans:
+            print(f"  - PID {p.get('ProcessId')} [{describe(p)}]")
+        print("请重启电脑释放这些进程；重启后直接打开 Edge，横幅弹出时点一次「我接受」即可。")
+    elif not args.dry_run:
+        print("重开 Edge，横幅弹出时点一次「我接受」，关闭再重开验证是否还弹。")
 
 
 if __name__ == "__main__":
