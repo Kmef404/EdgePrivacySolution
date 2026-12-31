@@ -1,0 +1,92 @@
+# EdgePrivacySolution
+
+针对 Microsoft Edge 新标签页反复弹出「微软重视您的隐私」（OneTrust 隐私合规横幅）的一键检查与清理脚本。
+
+## 问题现象
+
+- 点「我接受 / 全部拒绝」后当下关闭，过一会儿或重新打开 Edge 又弹出；
+- 其他网站登录态正常，只有新标签页横幅反复出现；
+- 任务管理器里可能存在启动时间对不上、退不掉的旧 Edge 进程。
+
+## 根因
+
+横幅由三条 OneTrust 同意 Cookie 判断是否已同意：
+
+- `OptanonAlertBoxClosed`
+- `OptanonConsent`
+- `eupubconsent-v2`
+
+当旧 Edge 网络服务进程（`NetworkService`）悬挂残留、卡住 Cookie 写入磁盘时，接受记录只存在内存里，退出浏览器后丢失，下次打开被判为「未同意」，于是弹窗反复出现。
+
+## 适用环境
+
+- Windows 10 / 11
+- Python 3.8+（仅使用标准库，无第三方依赖）
+- Microsoft Edge
+
+## 文件清单
+
+| 文件 | 说明 |
+| --- | --- |
+| `fix_edge_privacy.py` | 主脚本：枚举残留进程、备份并清理残缺同意 Cookie |
+| `run.bat` | 双击运行，自动结束 Edge 后执行清理 |
+| `backups/` | 清理前自动备份 Cookies（不纳入版本库） |
+
+## 快速开始
+
+1. 先保存并关闭所有 Edge 窗口；
+2. 双击 `run.bat`，或在命令行执行：
+
+   ```
+   python fix_edge_privacy.py --close-edge
+   ```
+
+3. 脚本会列出当前 Edge 进程、备份 Cookie、删除三条残缺同意记录；
+4. 重新打开 Edge，横幅弹出时点一次「我接受」；
+5. 关闭再重开，验证横幅是否还出现。
+
+## 脚本参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `--close-edge` | 清理前结束所有 `msedge` 进程 |
+| `--dry-run` | 只预览匹配的 Cookie，不删除 |
+| `--backup-dir <路径>` | 自定义备份目录 |
+
+示例：
+
+```
+python fix_edge_privacy.py --dry-run
+python fix_edge_privacy.py --close-edge
+python fix_edge_privacy.py --close-edge --backup-dir D:\edge-backup
+```
+
+## 手动排查步骤（从轻到重）
+
+1. 彻底退出 Edge（包括任务栏托盘里的后台进程）后重开，再接受一次；
+2. `Ctrl+Shift+Esc` 打开任务管理器，检查并结束残留、异常的 `msedge.exe` 进程；
+3. 关闭后台常驻：进入 `edge://settings/system`，关闭「关闭 Edge 后继续运行后台扩展和应用」；
+4. 残留进程在任务管理器和命令行都结束不掉时，重启电脑释放；
+5. 仍异常：在 `edge://settings/siteData` 删除 `msn.cn`、`ntp.msn.cn` 的 Cookie，或新建浏览器配置文件 / 重置设置。
+
+## 注意事项
+
+- 脚本只删除上述三条同意 Cookie，不触碰其他网站 Cookie、收藏夹和保存的密码；
+- 清理前自动把 `Cookies` 备份到 `backups/`，可回滚；
+- Edge 运行时 Cookie 文件被锁，脚本会报 `locked`，需先退出 Edge，或加 `--close-edge`；
+- 脚本不做 Cookie 解密或伪造（Edge v20 / App-Bound 加密受系统服务绑定），只做记录删除；
+- 接受后记录仍不落盘，通常是旧进程悬挂，重启电脑即可释放。
+
+## 回滚方法
+
+备份位于 `backups/<profile>_<时间戳>/Cookies`。退出 Edge 后，用该文件覆盖：
+
+```
+%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Network\Cookies
+```
+
+即可恢复清理前的 Cookie 状态。
+
+## 风险提示
+
+`--close-edge` 会强制结束所有 Edge 进程，未保存的标签页状态可能丢失，运行前请先保存。
